@@ -150,12 +150,30 @@ def fetch_sliderule(aoi_ll, gcfg: dict):
     return gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df.lon, df.lat), crs="EPSG:4326")
 
 
+def _sliderule_init():
+    """Start the SlideRule client. The public cluster refuses anonymous requests since server v5.9 (2026), and
+    sliderule.init logs in only for private clusters, so with a GitHub token in SLIDERULE_GITHUB_TOKEN log in first."""
+    import os, sys
+    from sliderule import sliderule
+    if not os.environ.get("SLIDERULE_GITHUB_TOKEN"):
+        log.warning("SLIDERULE_GITHUB_TOKEN is not set; SlideRule's public cluster may refuse anonymous requests")
+        sliderule.init(verbose=False)
+        return
+    s = sliderule.create_session(verbose=False)
+    s.authenticate()
+    if not s.ps_access_token:
+        raise RuntimeError("SlideRule login with SLIDERULE_GITHUB_TOKEN failed (wrong or expired token?)")
+    setattr(sys.modules["sliderule.sliderule"], "slideruleSession", s)   # the module global the client functions read
+    if not sliderule.check_version(session=s):
+        raise RuntimeError("SlideRule initialisation failed")
+
+
 def _fetch_one(aoi_ll, gcfg: dict):
     """Return GeoDataFrame [lon, lat, h_ell, source, time, year] from SlideRule."""
     import geopandas as gpd
     from sliderule import sliderule, icesat2, gedi
 
-    sliderule.init(verbose=False)
+    _sliderule_init()
     poly = aoi_ll.simplify(gcfg["simplify_aoi_deg"]) if gcfg["simplify_aoi_deg"] else aoi_ll
     region = sliderule.toregion(gpd.GeoDataFrame(geometry=[poly], crs="EPSG:4326"))
     frames = []
@@ -268,6 +286,8 @@ def to_dem_datum(g, gcfg: dict, lc_at_points: np.ndarray | None):
     """Add column H (height in DEM datum, at DEM epoch)."""
     d = gcfg["datum"]
     h = g["h_ell"].to_numpy(dtype="float64")
+    if h.size == 0:
+        raise RuntimeError("no ground points to correct the DEM with (empty ICESat-2 file? fetch it again)")
     if g.attrs.get("already_orthometric") or d["mode"] == "none":
         H = h.copy()
     elif d["mode"] == "constant":

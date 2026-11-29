@@ -116,7 +116,7 @@ Land cover classes follow ESA WorldCover codes (10 tree cover, 20 shrubland, 80 
 
 ## Ground truthing
 
-1. **Points.** By default the tool asks SlideRule's public service for ICESat-2 ATL08 segments (PhoREAL processing, 100 m segments) inside the AOI. Add `gedi_l2a` for GEDI footprints. Results are cached in `ground_points_raw.gpkg`, so reruns don't fetch again. With `--ground-points` you supply your own CSV (`lon`, `lat`, `h`; optional `time`, `source`) or vector file instead, for example RTK survey points.
+1. **Points.** By default the tool asks SlideRule's public service for ICESat-2 ATL08 segments (PhoREAL processing, 100 m segments) inside the AOI. Add `gedi_l2a` for GEDI footprints. SlideRule accepts only logged-in users since its server v5.9 (2026): set `SLIDERULE_GITHUB_TOKEN` to a GitHub personal access token (classic; scopes `public_repo`, `read:org`, `read:public_key`, `read:user`, `read:enterprise`) as an environment variable, never in a config file. Results are cached in `ground_points_raw.gpkg`, so reruns don't fetch again. With `--ground-points` you supply your own CSV (`lon`, `lat`, `h`; optional `time`, `source`) or vector file instead, for example RTK survey points.
 2. **Datum.** ICESat-2 and GEDI heights are ellipsoidal. `ground.datum.mode` converts them to the DEM's datum:
    - `pyproj` (default): converts to WGS84 + EGM2008 heights using PROJ, fetching the geoid grid from the PROJ CDN if needed.
    - `raster`: uses your own geoid undulation GeoTIFF, e.g. INAGeoid2020.
