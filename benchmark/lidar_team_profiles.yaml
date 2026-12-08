@@ -1,0 +1,46 @@
+# Profiles of the team's 2 m LiDAR DTMs (received 2026-11-20) against the open DEMs.
+# Run: python script/lidar_team_profiles.py benchmark/lidar_team_profiles.yaml   (REPEAT_KHG, REPEAT_DATA set)
+out: ${REPEAT_DATA}/lidar_team/profiles
+sites:
+  - name: mendahara
+    title: Sungai Mendahara - Sungai Batanghari
+    khg: ${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/00_inputs/khg.gpkg
+    lidar: ${REPEAT_DATA}/lidar_team/15.05-07-10.01_mendahara_batanghari/unpacked/bhi_2m.tif
+    sources:
+      - {name: klhk_lidar25, label: "KLHK LiDAR DEM 25 m (the earlier reference)", reference: true,
+         raw: "${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/01_dem/inputs/lidar_jambi25m.tif"}
+      - {name: deltadtm, label: DeltaDTM v1.1, raw: "${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/01_dem/inputs/deltadtm.tif",
+         proc: "${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/01_dem/benchmark/04_processed/deltadtm/dtm_smooth.tif"}
+      - {name: demnas, label: DEMNAS, raw: "${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/01_dem/inputs/demnas.tif",
+         proc: "${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/01_dem/benchmark/04_processed/demnas/dtm_smooth.tif"}
+      - {name: gem15, label: GEM-15 v1 DTM (Google), raw: "${REPEAT_DATA}/dem/open/gem15/gem15_v1_dtm_SungaiMendahara_SungaiBatanghari_32748.tif",
+         proc: "${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/01_dem/benchmark/04_processed/gem15/dtm_smooth.tif"}
+      - {name: gedtm30, label: GEDTM30 v1.1, raw: "${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/01_dem/benchmark/01_candidates/gedtm30.vrt",
+         proc: "${REPEAT_KHG}/15.05-07-10.01_mendahara_batanghari/01_dem/benchmark/04_processed/gedtm30/dtm_smooth.tif"}
+  - name: tebing_tinggi
+    title: Pulau Tebing Tinggi
+    khg: ${REPEAT_KHG}/14.10.03_pulau_tebing_tinggi/00_inputs/khg.gpkg
+    lidar: ${REPEAT_DATA}/lidar_team/14.10.03_pulau_tebing_tinggi/unpacked/tbt_2M.tif
+    sources:
+      - {name: deltadtm, label: DeltaDTM v1.1, raw: "${REPEAT_KHG}/14.10.03_pulau_tebing_tinggi/01_dem/inputs/deltadtm.tif",
+         proc: "${REPEAT_KHG}/14.10.03_pulau_tebing_tinggi/01_dem/processed/deltadtm/dtm_smooth.tif"}
+      - {name: demnas, label: DEMNAS, raw: "${REPEAT_KHG}/14.10.03_pulau_tebing_tinggi/01_dem/inputs/demnas.tif",
+         proc: "${REPEAT_KHG}/14.10.03_pulau_tebing_tinggi/01_dem/processed/demnas/dtm_smooth.tif"}
+  - name: mempawah
+    title: Mempawah - Peniti
+    khg: ${REPEAT_KHG}/61.02-08.01_mempawah_peniti/00_inputs/khg.gpkg
+    lidar: ${REPEAT_DATA}/lidar_team/61.02-08.01_mempawah_peniti/unpacked/mempawah_2mb.tif
+    sources:
+      - {name: deltadtm, label: DeltaDTM v1.1, raw: "${REPEAT_KHG}/61.02-08.01_mempawah_peniti/01_dem/inputs/deltadtm.tif",
+         proc: "${REPEAT_KHG}/61.02-08.01_mempawah_peniti/01_dem/processed/deltadtm/dtm_smooth.tif"}
+      - {name: demnas, label: DEMNAS, raw: "${REPEAT_KHG}/61.02-08.01_mempawah_peniti/01_dem/inputs/demnas.tif",
+         proc: "${REPEAT_KHG}/61.02-08.01_mempawah_peniti/01_dem/processed/demnas/dtm_smooth.tif"}
+  - name: pulau_padang
+    title: Pulau Padang (2016 LiDAR, same file as before)
+    khg: ${REPEAT_KHG}/14.10.01_pulau_padang/00_inputs/khg.gpkg
+    lidar: ${REPEAT_DATA}/lidar_team/14.10.01_pulau_padang/unpacked/DTM_2mFloat.tif
+    sources:
+      - {name: deltadtm, label: DeltaDTM v1.1, raw: "${REPEAT_KHG}/14.10.01_pulau_padang/01_dem/inputs/deltadtm.tif",
+         proc: "${REPEAT_KHG}/14.10.01_pulau_padang/01_dem/processed/deltadtm/dtm_smooth.tif"}
+      - {name: demnas, label: DEMNAS, raw: "${REPEAT_KHG}/14.10.01_pulau_padang/01_dem/inputs/demnas.tif",
+         proc: "${REPEAT_KHG}/14.10.01_pulau_padang/01_dem/processed/demnas/dtm_smooth.tif"}

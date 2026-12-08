@@ -142,6 +142,7 @@ def main():
         utm = sel.estimate_utm_crs()
         geom = sel.to_crs(utm).buffer(a.buffer_m).to_crs(4326).union_all() if a.buffer_m else sel.to_crs(4326).union_all()
         out = fol / "01_dem" / "inputs"
+        out.mkdir(parents=True, exist_ok=True)      # a new KHG whose only DEM is DEMNAS: the sheet VRT is its first file here
         rows = []
 
         def record(product, sources, stats, note=""):
