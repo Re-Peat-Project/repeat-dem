@@ -1,0 +1,77 @@
+# Why does the ICESat-2 ground height rise beyond 1 km from canals at Pulau Padang? Follow-up of benchmark/icesat2_trend_bias.yaml.
+# Run: python script/icesat2_forest_rise.py benchmark/icesat2_forest_rise.yaml
+# Written 2026-12-10, before any of the subset fits below were run. Known before writing: the band's trend (+14.53 cm/yr, cell
+# interval +8.10 to +21.83, overpass-day interval +0.77 to +32.12; runs/checks/icesat2_trend_bias.md), that in this band
+# ICESat-2 minus LiDAR has median +3.68 m and 75th and 90th percentiles +12.4 and +15.8 m (canopy returns taken as ground),
+# Meta canopy median 9.9 m (25th percentile 0), 3,099 of 6,894 points inside licences, 4 reference ground tracks, and that the
+# points carry no land-cover class. The site's ground offset (LiDAR datum unknown) is the median of ICESat-2 minus LiDAR on
+# canopy 0-2 m points: +2.115 m (runs/checks/icesat2_subsidence_trend_dated_lidar.md).
+#
+# Points, trend fit and cells: those of benchmark/dated_lidar.yaml (copied below unchanged). Intervals: overpass days resampled
+# (script/icesat2_trend_bias.py day_interval); cell intervals reported beside them.
+
+report: icesat2_forest_rise
+site: benchmark/pulau_padang.yaml
+atl08: 00_inputs/icesat2_atl08.gpkg          # in the KHG folder; copy of _data/icesat2/atl08_PulauPadang_2019-2025.gpkg (same rows)
+khg: KHG Pulau Padang
+points: 04_processed/deltadtm/ground_points.gpkg
+canals: 00_inputs/canals.gpkg
+licences: 00_inputs/national/izin_usaha_2025.gpkg
+burned: {path: burnt_area_2015_2026_Indonesia.gpkg, layer: all__ba_2015_2026__indonesia}
+cell_m: 500
+min_dates_per_cell: 2
+min_span_years: 2.0
+seasonal: true
+huber_m: 0.5
+bootstrap: {reps: 500, seed: 42}
+groups:
+  licence: [inside, outside]
+  distance_to_canal_m: [[0, 250], [250, 1000], [1000, .inf]]
+  canopy_m: [[0, 2], [2, .inf]]
+min_days: 3
+min_days_resolved: 8
+readout: {distance_to_canal_m: [1000, .inf]}  # all canopy heights
+ground_offset_m: 2.115
+canopy_return_m: 3.0          # a point more than this above the ground offset is counted as a canopy return
+
+# Candidate causes, each with a clean subset C (cause predicts no rise) and an affected subset A (cause predicts the rise):
+causes:
+  canopy_contamination:   # ATL08 terrain taken from canopy returns; any change in canopy height or in the share of canopy
+                          # returns moves it. Canopy from the Meta map (one snapshot).
+    clean: {canopy: [0, 2]}
+    affected: {canopy: [2, .inf]}
+  plantation_growth:      # acacia replanted after harvest grows several metres a year; licences hold the plantations
+    clean: {licence: outside}
+    affected: {licence: inside}
+  daylight:               # in daylight, solar background hides ground photons under canopy, so canopy is taken as ground
+    clean: {night: true}
+    affected: {night: false}
+  track_mix:              # 4 tracks; cells split by track
+    clean: {cell_by_track: true}
+  fire_regrowth:          # regrowth on land burned 2015-2019 (KLHK burned area); land burned 2020-2024 reported only
+    clean: {burn: none}
+    affected: {burn: before_2020}
+
+# Reading, set before any subset was fitted (target: no change, 0 cm/yr, for peat 1 km and more from canals):
+# - Not testable: fewer than 10 cells or 3 days, or a cell interval wider than 100 cm/yr.
+# - A cause accounts for the rise when C's day interval contains 0 and |C| <= 0.5 x 14.53 cm/yr, and A's trend exceeds C's by
+#   at least 7.27 cm/yr (half the baseline), with the paired-day interval of A minus C above 0. Otherwise "does not account".
+# - Mechanism, reported with canopy_contamination: the within-cell trend of the canopy-return share (indicator: ICESat-2 minus
+#   LiDAR more than 3 m above the ground offset), day interval. Share rising (interval above 0): more canopy returns later in
+#   the record. Share flat: the canopy returns themselves rise (vegetation growth).
+# - Reported, not scored: per year points, cells, tracks, night share, inside-licence share, canopy-return share, median Meta
+#   canopy; trend of ground-like points (within 1 m of the ground offset), which truncation pulls toward 0, so it is not a test.
+
+# Run record (2026-12-10; runs/checks/icesat2_forest_rise.md). plantation_growth ACCOUNTS: outside licences +3.21 cm/yr
+# (day interval -5.16 to +15.02), inside licences +50.65 (+6.97 to +82.50), inside minus outside on the same overpasses +47.44
+# (+4.31 to +78.48). The other four do not account: canopy 0-2 m +10.69 (+0.71 to +24.53); night +30.50 (+0.17 to +51.09);
+# same track +13.44 (-4.68 to +34.94) but not within half the baseline; not burned +17.60 (+0.97 to +38.97).
+# Reported: canopy returns are 45% of the band's points, their share changes by +0.73 percentage points/yr (day interval
+# -0.74 to +1.95), so the rise is not a growing share of canopy returns; points within 1 m of the ground offset: +0.94
+# (-1.63 to +4.47; truncated, not a test). Post-hoc description (not a test): the licences in the KHG are production-forest
+# utilisation licences (PBPH HP, 56,150 ha clipped to the KHG) and community forest (PPHKM, 1,322 ha).
+# Reading: the rise beyond 1 km is on land inside the licences; peat outside them shows no rise. This fits canopy returns
+# taken as ground on stands that grow through the record (the share of canopy returns does not change, so their height
+# would). Canopy height itself was not measured: the points hold no ATL08 canopy attributes, and the Meta canopy map is one
+# snapshot that does not separate it (clean subset canopy 0-2 m still rises). Until then, ICESat-2 trends on licence land
+# with plantation stands are not peat-surface rates.

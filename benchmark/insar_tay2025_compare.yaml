@@ -1,0 +1,79 @@
+# Does the ICESat-2 height trend agree with a camera-validated L-band InSAR rate map?
+# Run: python script/insar_icesat2_compare.py benchmark/insar_tay2025_compare.yaml
+# Written 2026-12-10, before any result at these sites: neither the ICESat-2 trends nor the InSAR values inside these KHG had
+# been computed or viewed (only the share of valid InSAR pixels per KHG: 21% Kahayan-Sebangau, 13% Kapuas-Barito).
+# Trend parameters copied unchanged from benchmark/icesat2_subsidence_trend.yaml.
+#
+# InSAR: Tay et al. 2025 (Commun. Earth Environ. 6, 971), ALOS-2 ScanSAR 2018-10-12 to 2024-08-09, vertical long-term rate in
+# m/yr, about 180 m pixels, pixels with mean phase standard deviation > 0.7 cm excluded (README); 0 and NaN are no data.
+# Reference point: GNSS station CPKY, Palangka Raya (stable, < 1 mm/yr). Long-term rates matched 8 peat cameras with an RMSE of
+# 0.36 cm/yr. Fetched by repeat_common.fetch_insar_tay2025 into _data/insar/tay2025/.
+# ICESat-2: step 04 ATL08 points of the DeltaDTM run of each KHG (calibration and validation split). No LiDAR here, so the
+# fixed reference is the input DEM sampled at the points (column `dem`); it removes topography and adds no trend.
+
+report: insar_tay2025_compare
+sites:
+  - {site: kahayan_sebangau, khg: KHG Sungai Kahayan - Sungai Sebangau, role: primary,
+     points: 01_dem/processed/deltadtm/ground_points.gpkg, reference_column: dem,
+     footprint: {path: insar/tay2025/InSAR_LongTermRate_20181012-20240809.tif, nodata: [0]}}
+  - {site: kapuas_barito, khg: KHG Sungai Kapuas - Sungai Barito, role: secondary,
+     points: 01_dem/processed/deltadtm/ground_points.gpkg, reference_column: dem,
+     footprint: {path: insar/tay2025/InSAR_LongTermRate_20181012-20240809.tif, nodata: [0]}}
+insar: {path: insar/tay2025/InSAR_LongTermRate_20181012-20240809.tif, nodata: [0], to_cm_per_yr: 100}
+time_window: [2018-10-12, 2024-08-09]     # the InSAR period; ICESat-2 starts 2019-02
+period_label: 2018-10 to 2024-08
+reference_label: the input DEM (DeltaDTM)
+canals: 00_inputs/canals.gpkg
+licences: 00_inputs/national/izin_usaha_2025.gpkg
+cell_m: 500
+min_dates_per_cell: 2
+min_span_years: 2.0
+seasonal: true
+huber_m: 0.5
+bootstrap: {reps: 500, seed: 42}
+groups:
+  licence: [inside, outside]
+  distance_to_canal_m: [[0, 250], [250, 1000], [1000, .inf]]
+  canopy_m: [[0, 2], [2, .inf]]
+
+# Comparison, set before any result:
+# - Same footprint and points on both sides: only ICESat-2 points on valid InSAR pixels, inside the InSAR period. Per group,
+#   the InSAR value is the median over cells of the cell median of the InSAR rate sampled at the points used in that group's
+#   ICESat-2 fit (cm/yr, negative = subsidence).
+# - Scored items (canopy 0-2 m only, because ATL08 ground under dense forest drifted at Pulau Padang and forest was the InSAR's
+#   weakest site): (1) all canopy 0-2 m points; (2)-(4) the three distance-to-canal bands within canopy 0-2 m; (5) the
+#   contrast 0-250 m minus 1000 m and beyond, within canopy 0-2 m. Distance to canal is the primary contrast because most
+#   drained land of the former Mega Rice Project lies outside licences.
+# - A group agrees if the InSAR value lies inside the ICESat-2 95% interval. The contrast agrees if the InSAR contrast has the
+#   sign of the ICESat-2 contrast and lies inside its 95% interval. Fewer than 10 cells: "not testable" (counts neither way).
+# - Reported, not scored: all points, licence inside / outside, canopy 2 m and above, and the licence contrast.
+# - Decision, from the primary site (Kahayan-Sebangau); the secondary site is reported the same way and only noted:
+#   * Supported: the contrast agrees and at least 3 of the 4 testable groups agree. ICESat-2 group trends are then accepted as
+#     a screening measure of subsidence by canal distance in other KHG (alos2-pilot-plan.md, order of work), with InSAR kept
+#     for wall-to-wall maps.
+#   * Not supported: anything else. ICESat-2 trends (Mendahara, Sugihan-Lumpur) stay indicative, and rates need InSAR.
+#   * Not testable: fewer than 3 scored groups testable or the contrast not testable.
+#
+# Run record (2026-12-10; runs/checks/insar_tay2025_compare.md):
+# - Kahayan-Sebangau (primary): NOT SUPPORTED. 1 of 4 scored groups agrees (0-250 m from canals). On canopy 0-2 m land the
+#   ICESat-2 trend is +7.00 cm/yr (+1.92 to +12.16) against InSAR -0.29; +12.64 at 250-1000 m and +10.76 beyond 1 km, against
+#   InSAR -0.44 and +0.15. The canal contrast "agrees" only because the ICESat-2 interval is wide (-9.83, -18.79 to +0.03;
+#   InSAR -0.59). Only 5 cells fall inside licences.
+# - Kapuas-Barito (secondary): not supported. 3 of 4 groups agree, but beyond 1 km from canals ICESat-2 gives +14.31 cm/yr
+#   (+8.73 to +20.45) against InSAR +0.50, so the canal contrast differs (-18.00 against +0.01).
+# - Reading: InSAR shows near-zero rates (-0.44 to +0.51 cm/yr group medians), ICESat-2 shows the land rising by several cm/yr
+#   away from canals, as at Pulau Padang (+14.5 beyond 1 km). Rising peat at that rate is not physical, so the ICESat-2 ATL08
+#   ground trend carries an upward bias on unmanaged land here. Post-hoc checks (not pre-set): the InSAR map's units match
+#   the paper (valid-pixel percentiles 5-95% -1.93 to +2.25 cm/yr; linear fits of the 9 site series -0.12 to -1.10 cm/yr).
+#   Cause of the bias not tested. Post-hoc sampling checks (script/insar_sampling_check.py,
+#   runs/checks/insar_tay2025_compare_sampling_check.md): the comparison's InSAR values equal direct pixel reads; per-point
+#   InSAR medians by canal band (-0.46, -0.64, +0.13 Kahayan-Sebangau; +0.21, +0.50, +0.66 Kapuas-Barito) and the map's own
+#   medians over all valid pixels in the KHG (-0.47, -0.19, +0.30; +0.52, +0.67, +0.41) show at most about 0.8 cm/yr between
+#   bands, so the near-equal cell-median values (+0.51, +0.51, +0.50) are real and the result stands.
+#   By the rule above, ICESat-2 trends (Mendahara, Sugihan-Lumpur) stay indicative and rates need InSAR; the
+#   "about 0 outside licences" control at Sugihan-Lumpur may itself carry the same upward bias.
+# Note 2026-12-10 (benchmark/icesat2_trend_bias.yaml, post-hoc): resampling acquisition days instead of cells widens the
+#   ICESat-2 intervals to -2.36 to +17.42 (Kahayan-Sebangau, low canopy) and -0.14 to +27.38 cm/yr (Kapuas-Barito, 1 km and
+#   beyond), both containing the InSAR value; paired-day canal contrasts contain the InSAR difference too. The decision above stands as scored; read it as: ICESat-2 does not resolve the
+#   rate here, rather than a proven upward bias. Five candidate causes (2019 drought, daylight, track mix, fire regrowth,
+#   flooding) were tested and none accounts for the difference.

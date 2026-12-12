@@ -1,0 +1,136 @@
+# Why is the ICESat-2 ATL08 ground trend biased upward on low-canopy land? Diagnosis of runs/checks/insar_tay2025_compare.md.
+# Run: python script/icesat2_trend_bias.py benchmark/icesat2_trend_bias.yaml
+# Written 2026-12-10, before any of the variant fits below were run or any per-year, per-track, burn, land-cover or
+# day/night breakdown was viewed. Known before writing: the comparison result (baseline numbers below), that every point file
+# here was fetched before the 10-photon cut was fixed (all segments kept, as at Sugihan-Lumpur and Mendahara), that each KHG
+# has 7-8 ICESat-2 reference ground tracks, and the burned-area layer's fields.
+#
+# Points, footprint, time window, cells and trend fit: exactly as benchmark/insar_tay2025_compare.yaml (sites, insar,
+# time_window, cell_m, min_dates_per_cell, min_span_years, seasonal, huber_m, bootstrap copied unchanged).
+
+report: icesat2_trend_bias
+sites:
+  - {site: kahayan_sebangau, khg: KHG Sungai Kahayan - Sungai Sebangau, role: primary,
+     points: 01_dem/processed/deltadtm/ground_points.gpkg, reference_column: dem, atl08: 00_inputs/icesat2_atl08.gpkg,
+     footprint: {path: insar/tay2025/InSAR_LongTermRate_20181012-20240809.tif, nodata: [0]}}
+  - {site: kapuas_barito, khg: KHG Sungai Kapuas - Sungai Barito, role: replication,
+     points: 01_dem/processed/deltadtm/ground_points.gpkg, reference_column: dem, atl08: 00_inputs/icesat2_atl08.gpkg,
+     footprint: {path: insar/tay2025/InSAR_LongTermRate_20181012-20240809.tif, nodata: [0]}}
+insar: {path: insar/tay2025/InSAR_LongTermRate_20181012-20240809.tif, nodata: [0], to_cm_per_yr: 100}
+time_window: [2018-10-12, 2024-08-09]
+canals: 00_inputs/canals.gpkg
+licences: 00_inputs/national/izin_usaha_2025.gpkg
+burned: {path: burnt_area_2015_2026_Indonesia.gpkg, layer: all__ba_2015_2026__indonesia}   # KLHK, flag BA_yyyy per burn year
+cell_m: 500
+min_dates_per_cell: 2
+min_span_years: 2.0
+seasonal: true
+huber_m: 0.5
+bootstrap: {reps: 500, seed: 42}
+groups:
+  licence: [inside, outside]
+  distance_to_canal_m: [[0, 250], [250, 1000], [1000, .inf]]
+  canopy_m: [[0, 2], [2, .inf]]
+
+# Readouts: the groups that differed from InSAR in the comparison, canopy 0-2 m.
+#   kahayan_sebangau: all canopy 0-2 m points (baseline +7.00 cm/yr, +1.92 to +12.16; InSAR -0.29)
+#   kapuas_barito: canopy 0-2 m, 1000 m and more from canals (baseline +14.31, +8.73 to +20.45; InSAR +0.50). Its pooled
+#   canopy 0-2 m group agreed (+1.62 against +0.51), so the bias there is in this band.
+readouts:
+  kahayan_sebangau: {distance_to_canal_m: [0, .inf]}
+  kapuas_barito: {distance_to_canal_m: [1000, .inf]}
+
+# Candidate causes. Each names a clean subset C (the cause predicts no bias there) and, where possible, an affected subset A
+# (the cause predicts the bias there). Each subset is a refit of the readout on fewer points; the InSAR value is recomputed on
+# the same points (median over cells of the cell median).
+causes:
+  drought_2019:     # the 2019 El Nino drought lowered the peat surface near the start of the record
+    clean: {start: 2020-01-01}
+  daylight:         # solar background noise in daytime segments; ICESat-2's orbit is not sun-synchronous, so the day/night
+                    # share changes through the record. Night = solar elevation < 0, computed from time, lon and lat.
+    clean: {night: true}
+    affected: {night: false}
+  track_mix:        # different reference ground tracks sample different spots of a 500 m cell; a change of track mix over
+                    # the years turns the spatial error of the reference DEM into a trend. Clean: cells split by track
+                    # (rgt), so only repeats of the same track are compared.
+    clean: {cell_by_track: true}
+  fire_regrowth:    # vegetation regrowing on burned land lifts the ATL08 terrain height; the 2018-2020 canopy map cannot see
+                    # it. Burn classes from the KLHK burned area: not burned 2015-2024 (C); burned 2015-2019 and not
+                    # 2020-2024 (A). Land burned 2020-2024 is reported only (a fire inside the record lowers the surface).
+    clean: {burn: none}
+    affected: {burn: before_2020}
+  flooding:         # standing water in the wet season returns a water surface above the peat; WorldCover 90 (herbaceous
+                    # wetland, column lc) is where it is most likely
+    clean: {wetland: false}
+    affected: {wetland: true}
+
+# Reading, set before any variant was fitted:
+# - A subset with fewer than 10 cells is "not testable".
+# - A cause accounts for the bias at a readout when C is testable, C's 95% interval contains C's InSAR value, and C's trend
+#   minus its InSAR value is at most half of the baseline's (|C - InSAR_C| <= 0.5 |baseline - InSAR|), so a subset that agrees
+#   only because its interval is wide does not count; and, where A is defined and testable, A's interval lies above A's InSAR
+#   value. Otherwise "does not account" (or "not testable").
+# - Per cause: "supported" if it accounts at both readouts; "consistent" if it accounts at one and the other is not
+#   testable; "not supported" otherwise.
+# - Reported, not scored: residual series per quarter (cell-demeaned, canopy 0-2 m, footprint and whole KHG) drawn against
+#   the baseline and InSAR slopes; per year: points, cells, tracks, night share; leave-one-year-out trends (a year "drives"
+#   the trend if leaving it out alone meets the C rule); the burned 2020-2024 subset.
+# - If no cause is supported, the open explanations are those needing segment attributes the point files do not hold
+#   (photon count, beam strength): a refetch with repeat_common.fetch_icesat2 --attributes, which is the owner's call.
+
+# Run record (2026-12-10; runs/checks/icesat2_trend_bias.md). Pre-set verdicts: no cause supported. drought_2019, daylight,
+# track_mix: do not account at both readouts; fire_regrowth: does not account at Kahayan-Sebangau, not testable at
+# Kapuas-Barito (9 cells burned before 2020); flooding: not testable (no WorldCover 90 point in either readout, so its clean
+# subset is the baseline). Night-only trends are higher than day-only (+15.77 against -1.18 at Kahayan-Sebangau).
+#
+# Post-hoc check, rule written before it was run: overpass clustering. The readouts rest on few acquisition days (1-3
+# tracks a year, about 25 points in some years) and the quarterly residual medians jump by 20-40 cm between overpasses, so
+# errors are shared by all cells of one overpass, which the cell bootstrap treats as independent. Check: the same point
+# estimates with a 95% interval from resampling acquisition days (the overpass is the cluster), reported next to the cell
+# interval, with the number of days. Fewer than 8 days: "unresolved" (too few clusters for any interval). Reading:
+#   * day interval contains the InSAR value at both readouts: the upward bias is not established; at these sites ICESat-2
+#     does not resolve a trend of this size from this many overpasses (noise with understated intervals);
+#   * day interval still excludes InSAR at both: the bias is systematic, cause untested after the five above;
+#   * mixed: reported as such.
+# Pre-set verdicts above are not rescored. The same day interval is reported for the earlier trend reports
+# (benchmark/icesat2_subsidence_trend.yaml, benchmark/dated_lidar.yaml), whose intervals also resample cells.
+# Fixes made with this check: a subset with fewer than 3 acquisition days, or whose cell interval is wider than 100 cm/yr,
+# is not testable (Kapuas-Barito daylight affected gave a degenerate cell interval of -1.9e7 to +2.3e8: with few days in a
+# cell, time and the annual terms are near collinear); a day-bootstrap draw whose design has a condition number above 1e4 is
+# skipped, and with more than 10% of draws skipped the day interval is "undefined"; a cause that is not testable at every
+# site is "not testable" overall.
+day_cluster_check: [benchmark/icesat2_subsidence_trend.yaml, benchmark/dated_lidar.yaml]
+min_days: 3
+min_days_resolved: 8
+#
+# Post-hoc result (2026-12-10, same report): the day interval contains the InSAR value at both readouts, so the upward bias
+# is not established. Kahayan-Sebangau +7.00 cm/yr, cell interval +1.92 to +12.16, day interval -2.36 to +17.42 (28 days;
+# InSAR -0.29); Kapuas-Barito +14.31, cell +8.39 to +20.66, day -0.14 to +27.38 (27 days; InSAR +0.50). Reading: at these
+# sites ICESat-2 does not resolve a trend of this size from this many overpasses; the cell intervals understated the
+# uncertainty. Earlier reports, day intervals (cm/yr): Sugihan-Lumpur inside licences -5.24 (-7.28 to -2.62) and 0-250 m
+# from canals -6.28 (-8.14 to -3.86) stay below 0; Mendahara inside licences -3.70 (-6.38 to +0.61) and 0-250 m -1.86
+# (-5.56 to +0.77) no longer exclude 0; Pulau Padang 0-250 m -9.14 (-12.78 to -2.37) stays below 0 and 1000 m and beyond
+# +14.53 (+0.77 to +32.12) stays above 0 (mostly forest there). Day intervals of contrasts (inside minus outside) not computed.
+# The condition-number guard and the 100 cm/yr width rule were added after a first partial run of the post-hoc check; the two
+# baseline day intervals were the same before and after (-2.36 to +17.42, -0.14 to +27.38).
+#
+# Second post-hoc check, rule written before it was run: paired-day contrasts. An error shared by all cells of an overpass
+# cancels in a contrast between two groups fitted on the same overpasses. Per replicate the acquisition days are drawn once
+# (from the days of both groups) and both groups are refitted on that draw; the interval is that of the difference.
+#   * Readouts, canopy 0-2 m, 0-250 m minus 1000 m and beyond, against the InSAR difference of the same points: if the
+#     paired interval excludes the InSAR difference at a site, the bands drift apart on the same overpasses, which overpass
+#     noise cannot do: "location-specific drift, cause untested" there; if it contains it, the noise reading holds there.
+#   * Earlier reports (no InSAR): inside minus outside licences and 0-250 m minus 1000 m and beyond, all canopy; reported
+#     with the paired interval (below 0 = drained land sinks relative to the other group on the same overpasses).
+contrasts:
+  readouts: {canopy_m: [0, 2], a: [0, 250], b: [1000, .inf]}
+  earlier: [[licence, inside, outside], [distance_to_canal_m, 0-250, 1000-inf]]
+#
+# Second post-hoc result (2026-12-10, runs/checks/icesat2_trend_bias_contrasts.csv): the paired interval contains the InSAR
+# difference at both readouts (Kahayan-Sebangau -9.82, -36.41 to +7.34, InSAR -0.59; Kapuas-Barito -18.01, -32.49 to +1.32,
+# InSAR 0.00), so the noise reading holds there; the paired intervals are not narrower than the unpaired ones, so the
+# overpass error differs between bands of one overpass and does not cancel. Earlier reports: Sugihan-Lumpur inside minus
+# outside -5.86 (-8.38 to -2.42) and 0-250 m minus 1000 m and beyond -6.82 (-9.88 to -3.01) stay below 0; Mendahara -2.83
+# (-6.72 to +2.17) and -2.98 (-7.90 to +2.25) do not exclude 0; Pulau Padang -7.62 (-13.24 to -0.92) and -23.67 (-42.55 to
+# -3.85) stay below 0, the canal contrast driven by the rise beyond 1 km under forest (+14.53, day interval +0.77 to +32.12),
+# whose cause is untested. Saleh-Sugihan licence contrast: undefined (11 cells inside).

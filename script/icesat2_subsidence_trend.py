@@ -1,4 +1,4 @@
-"""Height trend of ICESat-2 ground points relative to the LiDAR, 2019-2025, inside and outside drained land.
+"""Height trend of ICESat-2 ground points relative to the LiDAR (or a fixed DEM where there is none), inside and outside drained land.
 Config and reading rules: benchmark/icesat2_subsidence_trend.yaml (written before any result).
 
     python script/icesat2_subsidence_trend.py benchmark/icesat2_subsidence_trend.yaml
@@ -67,6 +67,70 @@ def fit_group(d, cfg, rng):
     return slope, lo, hi, np.array(boots)
 
 
+def load_site(sc, cfg, data):
+    """Usable ICESat-2 points of one site with residual r, time terms, cell, canal distance, licence and canopy, kept to
+    cells with enough dates and span. Returns (site, lidar, q): lidar is False when the reference is not a LiDAR.
+
+    A site is either a benchmark config path (reference: its LiDAR, points: cfg["points"] in its benchmark folder) or a
+    mapping for a KHG without LiDAR: {site, khg, points (relative to the KHG folder), reference_column (a fixed surface
+    already sampled at the points, e.g. the input DEM `dem`)}. A fixed surface only removes the topography; the trend is
+    fitted within cells, so the surface adds no trend. Optional config keys: time_window [first, last] (ISO dates,
+    inclusive) and, per mapping site, footprint {path (relative to REPEAT_DATA), nodata: [values]}, which keeps only points
+    on valid footprint pixels."""
+    if isinstance(sc, str):
+        bc = yaml.safe_load(open(REPO / sc, encoding="utf-8"))
+        site, bench, kdir = bc["site"], out_dir(bc), khg.folder(bc["khg"])
+        p = gpd.read_file(bench / cfg["points"])
+        p = p[p.split.isin(["calibration", "validation"])].copy()
+        p["lidar"] = sample(str(data / bc["lidar"]["path"]), p.x.to_numpy(), p.y.to_numpy(), p.crs)
+        lidar = True
+    else:
+        site, kdir = sc["site"], khg.folder(sc["khg"])
+        p = gpd.read_file(kdir / sc["points"])
+        p = p[p.split.isin(["calibration", "validation"])].copy()
+        p["lidar"] = p[sc["reference_column"]].astype(float)
+        lidar = False
+    p = p[np.isfinite(p.lidar) & np.isfinite(p.H)].copy()
+    p["r"] = p.H - p.lidar
+    tt = pd.to_datetime(p.time, utc=True)
+    if cfg.get("time_window"):
+        t0, t1 = (pd.Timestamp(v, tz="UTC") for v in cfg["time_window"])
+        keep_t = ((tt >= t0) & (tt < t1 + pd.Timedelta(days=1))).to_numpy()
+        p, tt = p[keep_t].copy(), tt[keep_t]
+    if not isinstance(sc, str) and sc.get("footprint"):
+        fp = sample(str(data / sc["footprint"]["path"]), p.x.to_numpy(), p.y.to_numpy(), p.crs)
+        ok = np.isfinite(fp) & ~np.isin(fp, sc["footprint"].get("nodata", []))
+        p, tt = p[ok].copy(), tt[ok]
+    p["day"] = tt.dt.floor("D")
+    p["t"] = (tt - pd.Timestamp("2022-01-01", tz="UTC")).dt.total_seconds() / (365.25 * 86400)
+    p["s"], p["c"] = np.sin(2 * np.pi * p.t), np.cos(2 * np.pi * p.t)
+    cm = float(cfg["cell_m"])
+    p["cell"] = (np.floor(p.x / cm).astype(np.int64) * 1_000_003 + np.floor(p.y / cm).astype(np.int64))
+    can = gpd.read_file(kdir / cfg["canals"]).to_crs(p.crs)
+    p["d_canal"] = gpd.sjoin_nearest(p[["geometry"]], can[["geometry"]], distance_col="d").groupby(level=0).d.min()
+    L = gpd.read_file(kdir / cfg["licences"]).to_crs(p.crs)
+    hit = gpd.sjoin(p[["geometry"]], L[["geometry"]], predicate="within").index
+    p["licence"] = np.where(p.index.isin(hit), "inside", "outside")
+    p["canopy"] = p.chm.fillna(0.0)
+
+    g = p.groupby("cell").agg(nd=("day", "nunique"), t0=("t", "min"), t1=("t", "max"))
+    keep = g[(g.nd >= cfg["min_dates_per_cell"]) & ((g.t1 - g.t0) >= cfg["min_span_years"])].index
+    q = p[p.cell.isin(keep)].copy()
+    print(f"{site}: {len(p)} points, {len(q)} in {len(keep)} cells with >= {cfg['min_dates_per_cell']} dates over "
+          f">= {cfg['min_span_years']} yr", flush=True)
+    return site, lidar, q
+
+
+def selections(q, cfg):
+    """Boolean masks per group and value, as named in the reports."""
+    sel = {"all": {"all": np.ones(len(q), bool)}}
+    sel["licence"] = {v: (q.licence == v).to_numpy() for v in cfg["groups"]["licence"]}
+    sel["distance_to_canal_m"] = {f"{lo}-{hi}": ((q.d_canal >= lo) & (q.d_canal < float(hi))).to_numpy()
+                                  for lo, hi in cfg["groups"]["distance_to_canal_m"]}
+    sel["canopy_m"] = {f"{lo}-{hi}": ((q.canopy >= lo) & (q.canopy < float(hi))).to_numpy() for lo, hi in cfg["groups"]["canopy_m"]}
+    return sel
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
@@ -74,39 +138,12 @@ def main():
     cfg = yaml.safe_load(open(a.config, encoding="utf-8"))
     data = Path(os.environ.get("REPEAT_DATA") or WS / "_data")
     rows, diffs = [], []
+    all_lidar = True
     for sc in cfg["sites"]:
-        bc = yaml.safe_load(open(REPO / sc, encoding="utf-8"))
-        site, bench, kdir = bc["site"], out_dir(bc), khg.folder(bc["khg"])
         rng = np.random.default_rng(cfg["bootstrap"]["seed"])
-        p = gpd.read_file(bench / cfg["points"])
-        p = p[p.split.isin(["calibration", "validation"])].copy()
-        p["lidar"] = sample(str(data / bc["lidar"]["path"]), p.x.to_numpy(), p.y.to_numpy(), p.crs)
-        p = p[np.isfinite(p.lidar) & np.isfinite(p.H)].copy()
-        p["r"] = p.H - p.lidar
-        tt = pd.to_datetime(p.time, utc=True)
-        p["day"] = tt.dt.floor("D")
-        p["t"] = (tt - pd.Timestamp("2022-01-01", tz="UTC")).dt.total_seconds() / (365.25 * 86400)
-        p["s"], p["c"] = np.sin(2 * np.pi * p.t), np.cos(2 * np.pi * p.t)
-        cm = float(cfg["cell_m"])
-        p["cell"] = (np.floor(p.x / cm).astype(np.int64) * 1_000_003 + np.floor(p.y / cm).astype(np.int64))
-        can = gpd.read_file(kdir / cfg["canals"]).to_crs(p.crs)
-        p["d_canal"] = gpd.sjoin_nearest(p[["geometry"]], can[["geometry"]], distance_col="d").groupby(level=0).d.min()
-        L = gpd.read_file(kdir / cfg["licences"]).to_crs(p.crs)
-        hit = gpd.sjoin(p[["geometry"]], L[["geometry"]], predicate="within").index
-        p["licence"] = np.where(p.index.isin(hit), "inside", "outside")
-        p["canopy"] = p.chm.fillna(0.0)
-
-        g = p.groupby("cell").agg(nd=("day", "nunique"), t0=("t", "min"), t1=("t", "max"))
-        keep = g[(g.nd >= cfg["min_dates_per_cell"]) & ((g.t1 - g.t0) >= cfg["min_span_years"])].index
-        q = p[p.cell.isin(keep)].copy()
-        print(f"{site}: {len(p)} points, {len(q)} in {len(keep)} cells with >= {cfg['min_dates_per_cell']} dates over "
-              f">= {cfg['min_span_years']} yr", flush=True)
-
-        sel = {"all": {"all": np.ones(len(q), bool)}}
-        sel["licence"] = {v: (q.licence == v).to_numpy() for v in cfg["groups"]["licence"]}
-        sel["distance_to_canal_m"] = {f"{lo}-{hi}": ((q.d_canal >= lo) & (q.d_canal < float(hi))).to_numpy()
-                                      for lo, hi in cfg["groups"]["distance_to_canal_m"]}
-        sel["canopy_m"] = {f"{lo}-{hi}": ((q.canopy >= lo) & (q.canopy < float(hi))).to_numpy() for lo, hi in cfg["groups"]["canopy_m"]}
+        site, lidar, q = load_site(sc, cfg, data)
+        all_lidar &= lidar
+        sel = selections(q, cfg)
         boots = {}
         for gname, vals in sel.items():
             for v, m in vals.items():
@@ -130,8 +167,9 @@ def main():
                 dtrend = (ra["trend_cm_per_yr"] - rb["trend_cm_per_yr"])
                 doff = ra["offset_median_m"] - rb["offset_median_m"]
                 lo, hi = np.percentile(100 * dd_, [2.5, 97.5])
-                yrs = (doff / (dtrend / 100)) if hi < 0 else None          # both negative when drained land sank more
-                ylo_hi = (np.percentile(doff / dd_[dd_ < 0], [2.5, 97.5]) if hi < 0 else (None, None))   # dd_ in m/yr
+                dated = hi < 0 and lidar                                    # years since LiDAR only against a LiDAR
+                yrs = (doff / (dtrend / 100)) if dated else None          # both negative when drained land sank more
+                ylo_hi = (np.percentile(doff / dd_[dd_ < 0], [2.5, 97.5]) if dated else (None, None))   # dd_ in m/yr
                 diffs.append({"site": site, "contrast": f"{gname}: {a_} minus {b_}", "trend_diff_cm_per_yr": round(dtrend, 2),
                               "ci_lo": round(lo, 2), "ci_hi": round(hi, 2), "offset_diff_m": round(doff, 3),
                               "years_since_lidar": None if yrs is None else round(yrs, 1),
@@ -142,19 +180,25 @@ def main():
     R, Dd = pd.DataFrame(rows), pd.DataFrame(diffs)
     R.to_csv(dest, index=False)
     Dd.to_csv(dest.with_name("icesat2_subsidence_contrasts.csv" if rep == "icesat2_subsidence_trend" else f"{rep}_contrasts.csv"), index=False)
-    L = ["# ICESat-2 height trend relative to the LiDAR, 2019-2025", "",
+    ref = "the LiDAR" if all_lidar else cfg.get("reference_label", "a fixed DEM")
+    period = cfg.get("period_label", "2019-2025")
+    L = [f"# ICESat-2 height trend relative to {ref}, {period}", "",
          "Generated by `script/icesat2_subsidence_trend.py`; do not edit. Config and reading rules: "
          f"`{a.config}`. Trend within 500 m cells, robust fit with annual terms, 95% interval "
-         "from resampling cells. Offset: median of ICESat-2 minus LiDAR in the group.", ""]
+         f"from resampling cells. Offset: median of ICESat-2 minus {ref.replace('the ', '')} in the group.", ""]
     for site in R.site.unique():
         L += [f"## {site}", "", "| group | value | points | cells | offset (m) | trend (cm/yr) | 95% interval |", "|---|---|---|---|---|---|---|"]
         L += [f"| {r.group} | {r.value} | {r.points} | {r.cells} | {r.offset_median_m:+.3f} | {r.trend_cm_per_yr:+.2f} | "
               f"{r.ci_lo:+.2f} to {r.ci_hi:+.2f} |" for _, r in R[R.site == site].iterrows()]
         L.append("")
-    L += ["## Contrasts", "", "| site | contrast | trend difference (cm/yr) | 95% interval | offset difference (m) | years since LiDAR (if the trend difference is below 0) |",
-          "|---|---|---|---|---|---|"]
-    L += [f"| {r.site} | {r.contrast} | {r.trend_diff_cm_per_yr:+.2f} | {r.ci_lo:+.2f} to {r.ci_hi:+.2f} | {r.offset_diff_m:+.3f} | "
-          f"{'' if pd.isna(r.years_since_lidar) else f'{r.years_since_lidar} ({r.years_ci})'} |" for _, r in Dd.iterrows()]
+    if all_lidar:
+        L += ["## Contrasts", "", "| site | contrast | trend difference (cm/yr) | 95% interval | offset difference (m) | years since LiDAR (if the trend difference is below 0) |",
+              "|---|---|---|---|---|---|"]
+        L += [f"| {r.site} | {r.contrast} | {r.trend_diff_cm_per_yr:+.2f} | {r.ci_lo:+.2f} to {r.ci_hi:+.2f} | {r.offset_diff_m:+.3f} | "
+              f"{'' if pd.isna(r.years_since_lidar) else f'{r.years_since_lidar} ({r.years_ci})'} |" for _, r in Dd.iterrows()]
+    else:
+        L += ["## Contrasts", "", "| site | contrast | trend difference (cm/yr) | 95% interval |", "|---|---|---|---|"]
+        L += [f"| {r.site} | {r.contrast} | {r.trend_diff_cm_per_yr:+.2f} | {r.ci_lo:+.2f} to {r.ci_hi:+.2f} |" for _, r in Dd.iterrows()]
     dest.with_suffix(".md").write_text("\n".join(L) + "\n", encoding="utf-8")
     print("wrote", dest.with_suffix(".md"))
 

@@ -33,3 +33,7 @@ groups:                        # each group fitted on its own; a point belongs t
 #   2019-2025, and the LiDAR is not shifted.
 # Note 2026-11-05: the years-since-LiDAR estimate failed its check against the dated LiDAR of Saleh-Sugihan (2020) and Pulau
 # Padang (2016) (benchmark/dated_lidar.yaml, decision 1), so the 4.9-5.0 yr at Sugihan-Lumpur is withdrawn. The trends stand.
+# Note 2026-12-10 (benchmark/icesat2_trend_bias.yaml, post-hoc): the intervals above resample cells; errors are shared by all
+# cells of one overpass. Resampling acquisition days: Sugihan-Lumpur inside licences -5.24 (-7.28 to -2.62) and 0-250 m from
+# canals -6.28 (-8.14 to -3.86) stay below 0; Mendahara inside licences -3.70 (-6.38 to +0.61) and 0-250 m -1.86 (-5.56 to
+# +0.77) do not exclude 0.

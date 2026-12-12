@@ -9,6 +9,28 @@ Date: 2026-11-04. Source labels in the reference list: **[F]** full text or full
 - NISAR cannot cover the time between the LiDAR flight and now. For 2014–2025 the usable open source is the **ALOS-2 PALSAR-2 ScanSAR** archive at ASF: 131–143 scenes on one descending path that fully covers each site [35]. This is the same sensor and mode that Tay et al. (2025) validated against peat cameras [19].
 - Recommendation: start an ALOS-2 ScanSAR stack now. For NISAR, run only a coherence and ionosphere test now, and expect usable rates once about two dry–wet cycles have been recorded (2028).
 
+## Update 2026-12-10
+
+Product counts come from `script/nisar_scene_inventory.py` (ASF SearchAPI, metadata only [40]); one CSV per KHG in `docs/nisar_scenes_<khg>.csv`.
+
+- **Production resumed.** Acquisitions up to 2026-10-20 are in the `*_PROVISIONAL_V1` collections; from 2026-10-24 they are in `NISAR_L2_*_V1`, which ASF describes as the validated release for acquisitions from 21 October 2026 [37]. The earlier dates are to be reprocessed in 2027 [37]. A stack built now mixes two processing versions; the series is continuous at 12 days across the switch.
+- **Dates per track (GSLC, all covering 100% of the KHG):**
+
+  | KHG | Track | Dates | First / last |
+  |---|---|---|---|
+  | Kahayan-Sebangau | 061 D | 14 | 2026-06-18 / 2026-12-03 |
+  | Kahayan-Sebangau | 125 A | 13 | 2026-06-22 / 2026-12-07 |
+  | Sugihan-Lumpur and Saleh-Sugihan (same tracks) | 119 D | 13 | 2026-06-22 / 2026-12-07 |
+  | Sugihan-Lumpur and Saleh-Sugihan | 010 A | 13 | 2026-06-26 / 2026-11-29 |
+  | Mendahara-Batanghari | 047 D | 14 | 2026-06-17 / 2026-12-02 |
+  | Mendahara-Batanghari | 112 A | 13 | 2026-06-21 / 2026-12-06 |
+
+- Every covering track is 40+5 MHz, HH+HV. A GSLC frame is about 22 GB, so one track's stack is about 290 GB (ALOS-2 ScanSAR: about 8 TB per path). The 12-day GUNW pairs are about 2 GB each and run to late November (12–13 pairs per track).
+- **On-demand processing:** HyP3 still offers Sentinel-1 only [38]. ASF lists NISAR GUNW for custom date pairs as in development [15][39]. Pairs longer than 12 days still have to be formed from GSLC.
+- **Tay et al. 2025 read in full** (open copy [36]): 92 ALOS-2 ScanSAR L1.1 images on path 28, frame 3650, 12 Oct 2018 to 9 Aug 2024; ISCE v2.6.3 alosStack, MintPy v1.5.3, closure-phase correction with a bandwidth-20 network; multilooked 17 × 56 to about 180 m pixels; reference point the CPKY GNSS station in Palangka Raya (−2.220°, 113.926°). No compute platform is stated. The study area is in **KHG Kahayan-Sebangau**: CPKY lies inside it, the Kalampangan camera village lies wholly inside it, and Tumbang Nusa is 35% inside (62% in Kahayan-Kapuas) (overlay of `_data/batas_desa_indonesia_2023_KLH.gpkg` with the KHG boundaries; Misik and Hampangen were not found in the village layer). The InSAR rates are published at DR-NTU [33]; camera data need a BRIN permit and a request to CIMTROP.
+- **Consequence.** NISAR starts more than a year after the ALOS-2 open archive ends (March 2025) and Tay et al.'s series (August 2024), so it cannot be calibrated against them directly; only patterns by land class can be compared. What NISAR offers now is the 2026 dry season (June to October) and the start of the wet season: coherence by land class and the seasonal surface drop and rebound, not a long-term rate.
+- **Sentinel-1 instead:** C-band underestimated subsidence on Bengkalis (−1.41 against −2.65 cm/yr from PALSAR-2; RMSE 1.99 against 1.38 cm/yr) [16] and retrieved motion on only 34.4–59.8% of the peat in Central Kalimantan after excluding dense forest and open water [41]. It is fully cloud-processable (HyP3), so its use here is a bias check against the Tay et al. map at Kahayan-Sebangau, not the rates themselves.
+
 ## 1. Mission status
 
 - Launched 30 July 2025 on GSLV-F16 from Sriharikota [1][2]. The reflector deployed on 15 August 2025 [3]. NASA dates the start of science operations to early January 2026 [1].
@@ -67,13 +89,13 @@ The public NISAR record over these sites starts in June 2026. NISAR can give a p
   - JAXA states that ScanSAR data through July 2025 has been released [28]. Full-aperture L1.1 files are about 30 GB single-pol and 60 GB dual-pol [29].
 - **ALOS-4 PALSAR-3:** standard products are available only through data providers or JAXA research agreements, not as open data [30].
 - **Sentinel-1:** free, but at C-band it underestimates subsidence and decorrelates [16]. In Central Kalimantan, a coherence threshold of 0.25 still covered only two-thirds of the area [31]. Khakim et al. (2020) mapped KHG Sungai Sugihan–Sungai Saleh, next to our southern site, and found subsidence 6.4 times faster after the 2015 fires than before [32]. No open Sentinel-1 peat-subsidence product for Sumatra was found. EGMS was not checked.
-- **Published maps:** Hoyt et al. (2020) state that their rates are on Zenodo at doi:10.5281/zenodo.3694667 [18]. On 2026-11-04 that DOI did not resolve (doi.org "DOI Not Found", Zenodo API 404), so contact the authors. Whether their frames include our sites is unconfirmed. The Tay et al. data release (doi:10.21979/N9/JGQE4O) covers Central Kalimantan only [33].
+- **Published maps:** Hoyt et al. (2020) state that their rates are on Zenodo at doi:10.5281/zenodo.3694667 [18]. On 2026-11-04 that DOI did not resolve (doi.org "DOI Not Found", Zenodo API 404), so contact the authors. Whether their frames include our sites is unconfirmed. The Tay et al. data release (doi:10.21979/N9/JGQE4O) covers their Palangka Raya study area, which lies in KHG Kahayan-Sebangau (see the update above) [33].
 
 ## 5. Recommendation
 
 1. **NISAR is not usable yet for rates at these sites.** It is usable now for a feasibility test. Download the 10 GSLCs and 9 GUNWs for track 047 D (Mendahara–Batanghari) and the 9 GSLCs for track 119 D (Sugihan–Lumpur). Measure coherence at 12, 24, 36 and 48 days for each class: KLHK land cover, plantation licence areas (HGU/HTI), burned fern land and remaining forest. Check the magnitude of the ionospheric screen on the 6 PM descending passes. Estimated effort: 3–5 days.
 2. **Main processing chain for 2014–2025:** ALOS-2 ScanSAR from ASF → ISCE2 alosStack (split-spectrum ionosphere correction) → MintPy SBAS with closure-phase correction → vertical rate, assuming no horizontal motion → mean rate by land class, licence and distance to canal → compare with ICESat-2 minus LiDAR. Start with a pilot on path 35/3650 or 33/3700 using about 30 scenes from 2018–2024. Budget several TB of storage per path. Estimated effort: 2–3 weeks for the pilot.
-3. **Later NISAR processing chain:** GUNW stacks can go directly into MintPy `prep_nisar`, which reads the ionosphere, troposphere and solid-earth-tide layers [34]. The 12-day-only network is exposed to the closure-phase bias that Tay et al. found over scrub and forest [19], so build 24–48-day pairs from GSLC as well. Re-run after the validated reprocessing (end of 2026) and after the 2027 dry season.
+3. **Later NISAR processing chain:** GUNW stacks can go directly into MintPy `prep_nisar`, which reads the ionosphere, troposphere and solid-earth-tide layers [34]. The 12-day-only network is exposed to the closure-phase bias that Tay et al. found over scrub and forest [19], so build 24–48-day pairs from GSLC as well. Re-run after the validated reprocessing (2027, see the update above) and after the 2027 dry season.
 
 ## References
 
@@ -112,3 +134,9 @@ The public NISAR record over these sites starts in June 2026. NISAR can give a p
 33. [F] Tay et al. 2025 data, DR-NTU. https://doi.org/10.21979/N9/JGQE4O
 34. [S] MintPy PR #1487, NISAR loading and auxiliary stacks. https://github.com/insarlab/MintPy/pull/1487
 35. Own metadata queries, 2026-11-04: ASF SearchAPI `https://api.daac.asf.alaska.edu/services/search/param?dataset=NISAR&bbox=<bbox>&processingLevel=<RSLC|GSLC|GUNW|GCOV|SME2|L0B>&output=json` and `platform=ALOS-2`; CMR `https://cmr.earthdata.nasa.gov/search/granules.json?short_name=<NISAR_*_PROVISIONAL_V1|NISAR_*_BETA_V1|OPERA_L3_DISP-S1_V1|ALOS2_L1_PSR2>&bounding_box=<bbox>`. Raw JSON is in `%LOCALAPPDATA%/hermes/cache/scratch/nisar/`.
+36. [F] Tay et al. 2025, open copy at the NERC Open Research Archive (CC BY-NC-ND 4.0), read 2026-12-10. https://nora.nerc.ac.uk/id/eprint/540662/
+37. [S] ASF, Available NISAR Data, as returned by a search on 2026-12-10 (validated release, 2027 reprocessing). https://nisar-docs.asf.alaska.edu/availability-overview/
+38. [S] ASF, Available HyP3 Products. https://hyp3-docs.asf.alaska.edu/products/
+39. [S] Earthdata Forum, "Will ASF HyP3 support NISAR?". https://forum.earthdata.nasa.gov/viewtopic.php?p=25389
+40. Own metadata queries, 2026-12-10: `script/nisar_scene_inventory.py` (ASF SearchAPI, dataset=NISAR, GSLC and GUNW); output `docs/nisar_scenes_<khg>.csv`.
+41. [A] Mleczko et al. 2025, Remote Sens. Environ. 331, 115009 (abstract on the NERC archive). https://nora.nerc.ac.uk/id/eprint/540352/
